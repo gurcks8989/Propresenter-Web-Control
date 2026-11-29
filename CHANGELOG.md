@@ -3,6 +3,14 @@
 Release history is tracked here rather than in the application's visible branding.
 Versions follow semantic versioning and match the VERSION file and Git tags.
 
+## 0.1.10 — 2026-11-29 (Preview)
+
+- Use presentation UUIDs consistently for slide thumbnails; reject mismatched library presentation responses and retain library browsing on lookup failures.
+- Avoid rebuilding slide images for transport/playlist status changes when visible slide content is unchanged.
+- Synchronize the left list with validated active playlist items; find the current presentation in its library when playlist information does not match. Library membership is not proof of execution origin.
+- Remove library row play buttons; attach usage instructions directly under library search.
+- Isolated mock tests passed for library preview, stale playlist fallback, left-list switching, stable image elements, response mismatch rejection, and launcher/update guards. No live equipment actions; actual browser/device symptoms remain to be verified.
+
 ## 0.1.9 — 2026-11-15 (Preview)
 
 - Add a macOS/Windows HTML launcher that fetches a versioned runtime at startup without writing local files. Keeps the local page origin and settings; requires internet access and a compatible published manifest. While connected, new code is not injected automatically. Device network permissions remain browser-dependent.

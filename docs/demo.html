@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>ProPresenter Web Control</title>
-    <meta name="application-version" content="0.1.9" />
+    <meta name="application-version" content="0.1.10" />
     <link
       rel="icon"
       type="image/x-icon"
@@ -978,6 +978,16 @@
       #libraryBrowser .library-tools {
         padding: 6px;
         background: #37383b;
+        flex-direction: column;
+        gap: 4px;
+      }
+      #libraryBrowser .library-tools .side-note {
+        margin: 0;
+        padding: 2px 4px;
+        border: 0;
+        background: transparent;
+        font-size: 10px;
+        line-height: 1.4;
       }
       #librarySearch {
         border-radius: 6px;
@@ -1810,10 +1820,10 @@
               placeholder="이 라이브러리에서 검색"
               aria-label="Presentation 검색"
             />
-          </div>
-          <div class="side-note">
-            제목 → 미리보기 · ▶ → 첫 슬라이드 실행<br />미리보기 카드 클릭 →
+            <div class="side-note">
+            제목 → 미리보기<br />미리보기 카드 클릭 →
             해당 슬라이드 실행
+            </div>
           </div>
         </div>
       </aside>
@@ -2009,7 +2019,7 @@
     </dialog>
     <dialog id="settingsDialog">
       <h2>연결 · 화면 설정</h2>
-      <p class="muted">Version 0.1.9 · Preview</p>
+      <p class="muted">Version 0.1.10 · Preview</p>
       <section id="updateSettings"></section>
       <label class="field"
         ><span>Language / 언어</span
@@ -2579,8 +2589,7 @@ function fixture() {
           "라이브러리 선택": "Select library",
           "이 라이브러리에서 검색": "Search this library",
           "Presentation 검색": "Search presentations",
-          "제목 → 미리보기 · ▶ → 첫 슬라이드 실행":
-            "Title → preview · ▶ → trigger first slide",
+          "제목 → 미리보기": "Title → preview",
           "미리보기 카드 클릭 →": "Click a preview slide →",
           "해당 슬라이드 실행": "trigger that slide",
           "연결을 기다리는 중": "Waiting for connection",
@@ -3631,7 +3640,7 @@ function fixture() {
             visible
               .map(
                 (x) =>
-                  ui`<div class="library-entry ${S.browse?.id === uid(x) ? "selected" : ""}"><button class="playlist" data-preview="${E(uid(x))}" title="${E(name(x))}">${presentationItemIcon()}<span class="entry-title">${E(name(x))}</span><small class="entry-library">${E(S.libraryName)}</small></button><button class="mini" data-write data-library-trigger="${E(uid(x))}" title="첫 슬라이드 실행">▶</button></div>`,
+                  ui`<div class="library-entry ${(S.browse?.id === uid(x) || (!S.browse && S.currentId === uid(x))) ? "selected" : ""}"><button class="playlist" data-preview="${E(uid(x))}" title="${E(name(x))}">${presentationItemIcon()}<span class="entry-title">${E(name(x))}</span><small class="entry-library">${E(S.libraryName)}</small></button></div>`,
               )
               .join("") ||
               blank(
@@ -3761,7 +3770,7 @@ function fixture() {
             const data = await request("/v1/presentation/" + enc(id));
             if (token !== S.previewRequest || gen !== epoch) return;
             const p = data?.presentation || data;
-            if (!p?.id)
+            if (!p?.id || uid(p) !== id)
               throw Error(tr("Presentation 응답을 확인할 수 없습니다"));
             S.p = p;
             S.slides = slidesFrom(p);
@@ -3773,7 +3782,8 @@ function fixture() {
             renderLibraryItems();
           } catch (e) {
             if (token === S.previewRequest) {
-              S.browse = null;
+              // Keep the selected source on failure; do not fall back to the
+              // unrelated active playlist on the next polling cycle.
               S.loadKey = "";
               notice(tr("미리보기 실패: ") + e.message);
             }
@@ -3848,9 +3858,8 @@ function fixture() {
           );
         }
         function thumbnailPath(index) {
-          const ctx = S.activeContext;
-          if (ctx?.playlist?.uuid && Number.isInteger(ctx?.item?.index))
-            return `/v1/playlist/${enc(ctx.playlist.uuid)}/${ctx.item.index}/thumbnail/${index}?quality=640&revision=${S.thumbnailRevision}`;
+          // Grid metadata and thumbnail must use the same presentation UUID.
+          // Active-playlist state can outlive a library selection.
           return `/v1/presentation/${enc(uid(S.p))}/thumbnail/${index}?quality=640&revision=${S.thumbnailRevision}`;
         }
         // Heuristic only: the API has no explicit Bible-view flag.
@@ -3952,7 +3961,11 @@ function fixture() {
             updateMarkers();
             return;
           }
-          const thumbnailKey = JSON.stringify([p, S.activeContext]);
+          // Do not invalidate every image when transport/playlist state changes.
+          // Only presentation identity, arrangement and visible slide content count.
+          const visibleSlides = all.map(s => [s.index, s.group, s.color,
+            s.slide.enabled, s.slide.text, s.slide.label, s.slide.color, s.slide.size]);
+          const thumbnailKey = JSON.stringify([uid(p), p?.current_arrangement, visibleSlides]);
           if (thumbnailKey !== S.thumbnailKey) {
             S.thumbnailKey = thumbnailKey;
             S.thumbnailRevision++;
@@ -3960,11 +3973,9 @@ function fixture() {
           const key = JSON.stringify([
             uid(p),
             p?.current_arrangement,
-            all,
+            visibleSlides,
             config.viewMode,
             S.thumbnailRevision,
-            S.activeContext?.playlist?.uuid,
-            S.activeContext?.item?.index,
           ]);
           $("#presentationName").textContent =
             name(p) || tr("Presentation 없음");
@@ -4036,6 +4047,68 @@ function fixture() {
           S.slideConfirmation = null;
           return true;
         }
+        async function syncActiveLibraryList(target, force = false) {
+          if (!target || S.browse || uid(S.p) !== target) return;
+          const key = 'library|' + target;
+          if (!force && (S.leftActiveKey === key || (S.libraryResolveId === target && Date.now() - S.libraryResolveTime < 30000))) return;
+          S.libraryResolveId = target;
+          S.libraryResolveTime = Date.now();
+          const gen = epoch, preview = S.previewRequest, selection = S.playlistRequest, librarySelection = S.libraryRequest;
+          const valid = () => gen === epoch && preview === S.previewRequest && selection === S.playlistRequest && librarySelection === S.libraryRequest && !S.browse && target === S.currentId;
+          const parts = String(S.p.presentation_path || '').replace(/\\/g, '/').split('/');
+          const libraries = arr(S.data['/v1/libraries']).map(name);
+          const preferred = libraries.filter(library => parts.includes(library));
+          const candidates = [...new Set([...preferred, ...libraries])];
+          for (const library of candidates) {
+            const result = await read('/v1/library/' + enc(library));
+            if (!valid()) return;
+            const items = Array.isArray(result) ? result : arr(result?.items);
+            if (!items.some(item => uid(item) === target)) continue;
+            S.leftActiveKey = key;
+            S.libraryName = library;
+            S.libraryItems = items;
+            ++S.libraryRequest;
+            $('#librarySelect').value = library;
+            $('#librarySearch').value = '';
+            $('#playlistBrowser').classList.add('hidden');
+            $('#libraryBrowser').classList.remove('hidden');
+            $('#sourcePlaylists').classList.remove('selected');
+            $('#sourceLibraries').classList.add('selected');
+            renderTree();
+            renderLibraryItems();
+            return;
+          }
+        }
+        async function syncActivePlaylistList(force = false) {
+          const active = S.data['/v1/playlist/active']?.presentation;
+          const playlist = uid(active?.playlist), itemId = uid(active?.item);
+          const target = S.currentId;
+          if (!target || S.browse) return;
+          if (!playlist || !itemId || S.errors['/v1/playlist/active']) return syncActiveLibraryList(target, force);
+          const key = `${playlist}|${itemId}|${target}`;
+          if (!force && S.leftActiveKey === key) return;
+          const gen = epoch, selection = S.playlistRequest, preview = S.previewRequest;
+          const data = await read('/v1/playlist/' + enc(playlist));
+          if (gen !== epoch || selection !== S.playlistRequest || preview !== S.previewRequest || S.browse || target !== S.currentId) return;
+          const item = arr(data?.items).find(x => uid(x) === itemId);
+          // A stale active-playlist response must not select an unrelated list.
+          if ((item?.presentation_info?.presentation_uuid || item?.target_uuid) !== target) {
+            S.activeContext = null;
+            return syncActiveLibraryList(target, force);
+          }
+          S.leftActiveKey = key;
+          S.playlistId = playlist;
+          ++S.playlistRequest;
+          S.items = arr(data.items);
+          $('#playlistName').textContent = name(data) || name(active.playlist);
+          $('#libraryBrowser').classList.add('hidden');
+          $('#playlistBrowser').classList.remove('hidden');
+          $('#sourceLibraries').classList.remove('selected');
+          $('#sourcePlaylists').classList.add('selected');
+          renderTree();
+          renderLibraryOutline();
+          renderItems();
+        }
         async function updateSlides(force = false) {
           if (S.pending >= 0) return;
           const version = S.commandVersion,
@@ -4077,6 +4150,7 @@ function fixture() {
               if (p?.id && uid(p) === browse.id) {
                 S.p = p;
                 S.slides = slidesFrom(p);
+                S.activeContext = null;
                 lastPresentation = Date.now();
                 renderGrid();
               }
@@ -4119,7 +4193,8 @@ function fixture() {
                 ctx?.playlist_item?.target_uuid;
               S.activeContext =
                 target === S.currentId &&
-                (!contextPresentation || contextPresentation === target)
+                contextPresentation === target &&
+                ctx?.playlist?.uuid && Number.isInteger(ctx?.item?.index)
                   ? ctx
                   : null;
               S.loadKey = key;
@@ -4136,6 +4211,7 @@ function fixture() {
           }
           renderGrid();
           renderItems();
+          await syncActivePlaylistList(force);
           return result;
         }
         async function triggerSlide(index) {
@@ -4252,13 +4328,16 @@ function fixture() {
                 id: p, index, previousId: S.currentId, previousIndex: S.current,
                 until: Date.now() + 3000, version: S.commandVersion, epoch,
               };
-              if (S.browse) {
+              if (S.browse?.playlist) {
                 ++S.previewRequest;
                 S.browse = null;
                 S.loadKey = "";
                 renderLibraryItems();
                 renderGrid();
               }
+              // Library cues keep their explicit presentation source. Active
+              // playlist status can still refer to a previously selected item.
+              if (S.browse && !S.browse.playlist) S.activeContext = null;
               S.current = index;
               S.currentId = p;
               S.manualPage = false;
@@ -5133,6 +5212,8 @@ function fixture() {
             S.loadKey = "";
             await updateSlides(true).catch((e) => notice(e.message));
             renderLibraryItems();
+          } else {
+            await syncActivePlaylistList(true).catch((e) => notice(e.message));
           }
           S.manualPage = false;
           S.page = S.current >= 0 ? Math.floor(S.current / 8) * 8 : 0;
