@@ -3,6 +3,10 @@
 Release history is tracked here rather than in the application's visible branding.
 Versions follow semantic versioning and match the VERSION file and Git tags.
 
+## 0.1.12 — 2026-11-29 (Preview)
+- Open the detected latest GitHub release from update settings instead of downloading an HTML file.
+- Replace the hosted HTML download link with a releases page link.
+
 ## 0.1.11 — 2026-11-29 (Preview)
 
 - Remove the fixed Windows path, file-handle storage, file-write permission UI, and self-overwriting local updater from the current runtime.

@@ -13,7 +13,7 @@ function localizeBanner(page) {
       demo: {ko:'데모 · 샘플 데이터', en:'DEMO · Sample data only'},
       connect: {ko:'실제 연결 →', en:'Live connection →'},
       sample: {ko:'샘플 데모', en:'Sample demo'},
-      download: {ko:'HTML 다운로드', en:'Download HTML'}
+      download: {ko:'최신 릴리즈', en:'Latest release'}
     };
     document.querySelectorAll('[data-banner-label]').forEach(el => {
       el.textContent = labels[el.dataset.bannerLabel][lang];
@@ -50,7 +50,7 @@ live = live.replaceAll('ppControlV9', 'ppControlWebLive');
 // A fresh page always waits for an explicit Connect; URL parameters cannot arm controls.
 live = live.replace('if (params.has("host")) config.host = params.get("host");', 'config.disconnected = true; config.readOnly = true;');
 live = live.replace('config.readOnly = params.get("readonly") !== "0";', 'config.readOnly = true;');
-live = live.replace('<body>', '<body><div id="hostingBanner" style="visibility:hidden;height:32px;display:flex;gap:16px;align-items:center;justify-content:center;background:#75451a;color:white;font:12px system-ui">ProPresenter Web Control <a href="demo.html" data-banner-label="sample" style="color:white"></a><a href="control.html" download="propresenter_web_control.html" data-banner-label="download" style="color:white"></a></div><style>.workspace{height:calc(100dvh - 137px)!important}</style>');
+live = live.replace('<body>', '<body><div id="hostingBanner" style="visibility:hidden;height:32px;display:flex;gap:16px;align-items:center;justify-content:center;background:#75451a;color:white;font:12px system-ui">ProPresenter Web Control <a href="demo.html" data-banner-label="sample" style="color:white"></a><a href="https://github.com/gurcks8989/Propresenter-Web-Control/releases" target="_blank" rel="noopener" data-banner-label="download" style="color:white"></a></div><style>.workspace{height:calc(100dvh - 137px)!important}</style>');
 live = live.replace('</body>', `<script>
 document.addEventListener('DOMContentLoaded', () => {
   const en = document.documentElement.lang === 'en';
