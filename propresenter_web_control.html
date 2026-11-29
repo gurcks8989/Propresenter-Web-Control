@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>ProPresenter Web Control</title>
-    <meta name="application-version" content="0.1.10" />
+    <meta name="application-version" content="0.1.11" />
     <link
       rel="icon"
       type="image/x-icon"
@@ -2019,7 +2019,7 @@
     </dialog>
     <dialog id="settingsDialog">
       <h2>연결 · 화면 설정</h2>
-      <p class="muted">Version 0.1.10 · Preview</p>
+      <p class="muted">Version 0.1.11 · Preview</p>
       <section id="updateSettings"></section>
       <label class="field"
         ><span>Language / 언어</span
@@ -4443,7 +4443,7 @@
           const startedAt = Date.now();
           const gen = epoch;
           try {
-            if (!base || updateChecking || updateNavigating || localUpdateBusy) return;
+            if (!base || updateChecking || updateNavigating) return;
             if (!(await ensureConnection())) return;
             await updateSlides();
             if (gen !== epoch) return;
@@ -5153,80 +5153,9 @@
           for (let i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; }
           return false;
         }
-        const fixedUpdatePath = 'C:\\propresenter_web_control\\propresenter_web_control.html';
-        const atFixedUpdatePath = () => location.protocol === 'file:' && !location.hostname && decodeURIComponent(location.pathname).toLowerCase() === '/c:/propresenter_web_control/propresenter_web_control.html';
-        let localUpdateHandle = null, localUpdateBusy = null;
-        function updateHandleStore(handle) {
-          return new Promise((resolve, reject) => {
-            const request = indexedDB.open('ppLocalUpdater', 1);
-            request.onupgradeneeded = () => request.result.createObjectStore('files');
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => {
-              const db = request.result;
-              const tx = db.transaction('files', handle ? 'readwrite' : 'readonly');
-              const op = handle ? tx.objectStore('files').put(handle, 'fixed') : tx.objectStore('files').get('fixed');
-              tx.oncomplete = () => { db.close(); resolve(handle || op.result); };
-              tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || Error('Storage failed')); };
-            };
-          });
-        }
-        async function authorizeLocalUpdate() {
-          try {
-            if (online || window.ppDemoMode) throw Error(updateText('Disconnect first.','먼저 연결을 해제하세요.'));
-            if (!atFixedUpdatePath()) throw Error(updateText('Open the HTML at: ','다음 위치의 HTML을 여세요: ') + fixedUpdatePath);
-            if (!window.showOpenFilePicker) throw Error(updateText('This browser does not support file update permission.','이 브라우저는 파일 업데이트 권한을 지원하지 않습니다.'));
-            const [handle] = await showOpenFilePicker({multiple:false, types:[{description:'ProPresenter Web Control', accept:{'text/html':['.html']}}]});
-            if (handle.name !== 'propresenter_web_control.html') throw Error('Select propresenter_web_control.html');
-            if (await handle.requestPermission({mode:'readwrite'}) !== 'granted') throw Error(updateText('Write permission was not granted.','쓰기 권한이 승인되지 않았습니다.'));
-            const contents = await (await handle.getFile()).text();
-            if (!contents.includes('name="application-version"') || !contents.includes('ppControlV9')) throw Error(updateText('Not a controller file.','컨트롤러 파일이 아닙니다.'));
-            // File handles do not expose absolute paths; require explicit confirmation.
-            if (!confirm(updateText('Confirm the selected file is exactly: ','선택한 파일의 위치가 다음과 정확히 일치하는지 확인하세요: ') + fixedUpdatePath)) return;
-            await updateHandleStore(handle);
-            localUpdateHandle = handle;
-            config.updateMode = 'auto';
-            localStorage.setItem('ppControlV9', JSON.stringify(config));
-            $('#updateMode').value = 'auto';
-            updateMessage(updateText('Permission saved. Updates will apply before connecting.','권한을 저장했습니다. 연결 전에 자동 업데이트합니다.'));
-          } catch (e) { updateMessage(e.name === 'AbortError' ? updateText('Cancelled.','취소했습니다.') : e.message); }
-        }
-        async function applyLocalUpdate() {
-          if (localUpdateBusy) return localUpdateBusy;
-          localUpdateBusy = (async () => {
-            let stream;
-            try {
-              if (!atFixedUpdatePath()) throw Error(updateText('Automatic file updates require: ','자동 파일 업데이트는 다음 위치에서만 가능합니다: ') + fixedUpdatePath);
-              localUpdateHandle ||= await updateHandleStore();
-              if (!localUpdateHandle || await localUpdateHandle.queryPermission({mode:'readwrite'}) !== 'granted') throw Error(updateText('Select Authorize file update before connecting.','연결 전에 파일 업데이트 권한 승인 버튼을 눌러주세요.'));
-              const version = updateAvailable.version;
-              if (sessionStorage.getItem('ppUpdateAttempt') === version) throw Error(updateText('Reload did not apply the update. Reopen the fixed file.','업데이트가 반영되지 않았습니다. 지정된 파일을 다시 여세요.'));
-              const response = await fetch(updateHome + 'control.html?appVersion=' + encodeURIComponent(version), {cache:'no-store', signal:AbortSignal.timeout(15000)});
-              if (!response.ok) throw Error('HTTP ' + response.status);
-              const html = await response.text();
-              const parsed = new DOMParser().parseFromString(html, 'text/html');
-              if (parsed.querySelector('meta[name="application-version"]')?.content !== version || !html.includes('ppControlV9') || !html.includes('</html>')) throw Error(updateText('Downloaded version validation failed.','다운로드한 버전 검증에 실패했습니다.'));
-              if (online) throw Error(updateText('Connected: update cancelled.','연결 중이므로 업데이트를 취소했습니다.'));
-              sessionStorage.setItem('ppUpdateAttempt', version);
-              stream = await localUpdateHandle.createWritable();
-              await stream.write(html);
-              await stream.close(); stream = null;
-              updateNavigating = true;
-              location.reload();
-              return false;
-            } catch (e) {
-              if (stream) await stream.abort().catch(() => {});
-              sessionStorage.removeItem('ppUpdateAttempt');
-              updateMessage(updateText('Update not applied: ','업데이트 미적용: ') + e.message);
-              notice($('#updateStatus').textContent);
-              return false;
-            }
-          })();
-          try { return await localUpdateBusy; } finally { localUpdateBusy = null; }
-        }
         async function applyUpdate(manual = false) {
           if (!updateAvailable) return true;
           if (updateNavigating) return false;
-          if (localUpdateBusy) return localUpdateBusy;
           // Automatic checks never interrupt a session. Only an explicit Apply click
           // disconnects the controller, without triggering the normal reload path.
           if (manual && (online || base)) {
@@ -5258,7 +5187,12 @@
             location.reload();
             return false;
           }
-          if (location.protocol === 'file:') return applyLocalUpdate();
+          if (location.protocol === 'file:') {
+            updateMessage(updateText('This is a legacy standalone file. Open the HTML launcher once; future updates reload that same launcher without file writes.','기존 단독 HTML입니다. 실행기 HTML을 한 번 열어주세요. 이후에는 해당 실행기에서 파일 쓰기 없이 업데이트됩니다.'));
+            $('#updateDownload').hidden = false;
+            $('#updateDownload').href = updateHome + 'launcher.html';
+            return false;
+          }
           if (!location.href.startsWith(updateHome)) {
             updateMessage(updateText("Download the new HTML or use the official hosted page.", "새 HTML을 다운로드하거나 공식 웹페이지를 사용하세요."));
             return true;
@@ -5281,7 +5215,6 @@
         }
         async function checkForUpdate(manual = false) {
           if (updateNavigating) return false;
-          if (localUpdateBusy) return localUpdateBusy;
           if (window.ppDemoMode) { updateMessage(updateText("Sample demo — update checks are disabled.", "샘플 데모에서는 업데이트 확인을 하지 않습니다.")); return true; }
           if (!manual && config.updateMode === 'off') return true;
           if (updateChecking) return updateChecking;
@@ -5303,7 +5236,7 @@
               updateAvailable = manifest;
               $("#applyUpdate").hidden = false;
               $("#updateDownload").hidden = false;
-              $("#updateDownload").href = updateHome + 'control.html?appVersion=' + encodeURIComponent(manifest.version);
+              $("#updateDownload").href = updateHome + 'launcher.html';
               updateMessage(updateText("New version available: ", "새 버전이 있습니다: ") + manifest.version);
               notice($("#updateStatus").textContent);
               return !manual && config.updateMode === 'auto' && !online ? applyUpdate() : true;
@@ -5318,19 +5251,12 @@
           if (!['auto','notify','off'].includes(config.updateMode)) config.updateMode = 'notify';
           $("#updateSettings").innerHTML = `<label>${updateText('Updates','업데이트')}<select id="updateMode"><option value="auto">${updateText('Automatically apply before connecting','연결 전에 자동 적용')}</option><option value="notify">${updateText('Notify only','알림만')}</option><option value="off">${updateText('Do not check','확인 안 함')}</option></select></label><p id="updateStatus" class="muted" role="status"></p><button type="button" id="checkUpdate">${updateText('Check now','지금 확인')}</button> <button type="button" id="applyUpdate" hidden>${updateText('Apply update','업데이트 적용')}</button> <a id="updateDownload" hidden download="propresenter_web_control.html">${updateText('Download HTML','HTML 다운로드')}</a> · <a href="https://github.com/gurcks8989/Propresenter-Web-Control/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${updateText('Changelog','변경 내역')}</a>`;
           $("#updateMode").value = config.updateMode;
-          const authorize = document.createElement('button');
-          authorize.type = 'button'; authorize.id = 'authorizeFileUpdate';
-          authorize.textContent = updateText('Authorize file update','파일 업데이트 권한 승인');
-          authorize.onclick = authorizeLocalUpdate;
           const pathNote = document.createElement('p');
-          pathNote.className = 'muted'; pathNote.textContent = fixedUpdatePath + ' · ' + updateText('Select this exact file. The browser cannot verify the selected absolute path.','이 파일을 직접 선택하세요. 브라우저는 선택 파일의 절대 경로를 확인할 수 없습니다.');
-          if (window.ppLauncherMode) {
-            pathNote.textContent = updateText('Launcher: loads the latest program at startup on macOS and Windows. No file-write permission required. Internet access is required. Connected sessions are not reloaded automatically.','실행기: macOS와 Windows에서 시작 시 최신 프로그램을 불러옵니다. 파일 쓰기 권한은 필요 없으며 인터넷 연결이 필요합니다. 연결 중에는 자동 새로고침하지 않습니다.');
-            $('#updateSettings').append(pathNote);
-          } else {
-            $('#updateSettings').append(pathNote, authorize);
-          }
-          authorize.disabled = window.ppDemoMode || location.protocol !== 'file:';
+          pathNote.className = 'muted';
+          pathNote.textContent = window.ppLauncherMode
+            ? updateText('Updates reload this launcher at its current location. No fixed folder or file-write permission is required. Internet access is required.','현재 위치의 실행기에서 업데이트합니다. 고정 폴더나 파일 쓰기 권한은 필요 없습니다. 인터넷 연결이 필요합니다.')
+            : updateText('For local use, open the HTML launcher from any folder on macOS or Windows. Legacy standalone files are not overwritten.','로컬에서는 맥·Windows의 원하는 폴더에 실행기 HTML을 저장해 여세요. 기존 단독 HTML을 덮어쓰지 않습니다.');
+          $('#updateSettings').append(pathNote);
           $("#updateMode").onchange = () => {
             config.updateMode = $("#updateMode").value;
             try { localStorage.setItem('ppControlV9', JSON.stringify(config)); } catch { updateMessage(updateText('Could not save update preference.','업데이트 설정을 저장하지 못했습니다.')); }

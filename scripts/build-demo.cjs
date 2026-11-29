@@ -65,7 +65,9 @@ document.addEventListener('DOMContentLoaded', () => {
 </script></body>`);
 fs.writeFileSync(path.join(root, 'docs/live.html'), localizeBanner(live));
 fs.writeFileSync(path.join(root, 'docs/index.html'), localizeBanner(live));
-fs.writeFileSync(path.join(root, 'docs/control.html'), source);
+// The default download is now the location-independent launcher, not a
+// self-overwriting standalone runtime. Runtime remains versioned below.
+fs.copyFileSync(path.join(root, 'launcher.html'), path.join(root, 'docs/control.html'));
 const version = source.match(/name="application-version" content="([^"]+)"/)[1];
 fs.writeFileSync(path.join(root, `docs/runtime-${version}.html`), source);
 fs.copyFileSync(path.join(root, 'launcher.html'), path.join(root, 'docs/launcher.html'));

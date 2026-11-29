@@ -4,7 +4,9 @@ A single-file, bilingual (English / Korean) browser controller for a local ProPr
 
 ## Getting started
 
-Current preview: **v0.1.10**. Download packaged files and read release notes on the [Releases page](https://github.com/gurcks8989/Propresenter-Web-Control/releases). This is a prerelease; test with your own setup before production use.
+Current preview: **v0.1.11**. Download packaged files and read release notes on the [Releases page](https://github.com/gurcks8989/Propresenter-Web-Control/releases). This is a prerelease; test with your own setup before production use.
+
+From v0.1.11, both downloadable HTML names (`propresenter_launcher.html` and `propresenter_web_control.html`) contain the same launcher. Save either in any folder. Applying an update disconnects the controller and reloads the currently open launcher URL, without fixed paths, file pickers, or disk writes. Previously saved standalone HTML files require a one-time launcher download; their contents are not automatically replaced.
 
 ### Automatically updated HTML launcher (macOS / Windows)
 

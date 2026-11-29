@@ -3,6 +3,13 @@
 Release history is tracked here rather than in the application's visible branding.
 Versions follow semantic versioning and match the VERSION file and Git tags.
 
+## 0.1.11 — 2026-11-29 (Preview)
+
+- Remove the fixed Windows path, file-handle storage, file-write permission UI, and self-overwriting local updater from the current runtime.
+- Updates in launcher mode disconnect the controller, then reload the current launcher URL without changing its path.
+- Standard HTML downloads now contain the launcher as well. Legacy standalone files show migration guidance instead of attempting to overwrite files.
+- Isolated mock tests passed for launcher reload/disconnect guards and library navigation. No live device actions performed.
+
 ## 0.1.10 — 2026-11-29 (Preview)
 
 - Use presentation UUIDs consistently for slide thumbnails; reject mismatched library presentation responses and retain library browsing on lookup failures.
